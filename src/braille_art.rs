@@ -22,7 +22,6 @@ fn to_closest_even(number: u32) -> u32 {
     return number - (number % 4);
 }
 
-
 pub fn printBraile(img: DynamicImage, size: u32, what: bool) {
     let imgPixels = img.into_rgb8();
     let dimension = size;
@@ -51,7 +50,7 @@ pub fn printBraile(img: DynamicImage, size: u32, what: bool) {
         for x in (0..to_closest_even((width as f32 / stepx) as u32)).step_by(2) {
             printChunk(&imgPixels, x, y, stepy, stepx);
         }
-        print!("\n");
+        print!("\r\n");
     }
     //"what" is enabled for gif functionality
     if what {
@@ -59,8 +58,6 @@ pub fn printBraile(img: DynamicImage, size: u32, what: bool) {
         print!("\x1b[H"); //moves back the cursor to home
     }
 }
-
-
 
 pub fn printBraileDithered(img: DynamicImage, size: u32, what: bool) {
     let imgPixels = img.into_rgb8();
@@ -121,7 +118,7 @@ pub fn printBraileDithered(img: DynamicImage, size: u32, what: bool) {
         for x in (0..luma_matrix[y].len()).step_by(2) {
             printChunk(&luma_matrix, x as u32, y as u32);
         }
-        print!("\n");
+        print!("\r\n");
     }
     if what {
         print!("\x1b[0m");
