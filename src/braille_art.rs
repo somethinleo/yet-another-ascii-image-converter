@@ -1,5 +1,5 @@
 use image::DynamicImage;
-
+use std::fmt::Write;
 fn braille(dots: &[u8]) -> char {
     let mut mask: u8 = 0;
     for &d in dots {
@@ -22,13 +22,22 @@ fn to_closest_even(number: u32) -> u32 {
     return number - (number % 4);
 }
 
-pub fn printBraile(img: DynamicImage, size: u32, what: bool) {
+pub fn printBraile(img: DynamicImage, size: u32, what: bool) -> String {
+    //if what is enabled, gif mode is on.
     let imgPixels = img.into_rgb8();
     let dimension = size;
     let (width, height) = imgPixels.dimensions();
     let stepx: f32 = width as f32 / dimension as f32;
     let stepy: f32 = stepx;
-    fn printChunk(imgPixels: &image::RgbImage, x: u32, y: u32, stepy: f32, stepx: f32) {
+    let mut final_frame = String::new();
+    fn printChunk(
+        imgPixels: &image::RgbImage,
+        x: u32,
+        y: u32,
+        stepy: f32,
+        stepx: f32,
+        what: bool,
+    ) -> String {
         let braille_dot_matrix = [[1, 4], [2, 5], [3, 6], [7, 8]];
         let mut enabled_dots: Vec<u8> = Vec::new();
         for a in 0..=3 {
@@ -44,28 +53,36 @@ pub fn printBraile(img: DynamicImage, size: u32, what: bool) {
                 }
             }
         }
-        print!("{}", braille(&enabled_dots));
+        if !what {
+            print!("{}", braille(&enabled_dots));
+        }
+        return format!("{}", braille(&enabled_dots));
     }
     for y in (0..to_closest_even((height as f32 / stepy) as u32)).step_by(4) {
         for x in (0..to_closest_even((width as f32 / stepx) as u32)).step_by(2) {
-            printChunk(&imgPixels, x, y, stepy, stepx);
+            write!(
+                final_frame,
+                "{}",
+                printChunk(&imgPixels, x, y, stepy, stepx, what)
+            )
+            .unwrap();
         }
-        print!("\r\n");
+        if !what {
+            print!("\r\n");
+        }
+        write!(final_frame, "\r\n").unwrap();
     }
-    //"what" is enabled for gif functionality
-    if what {
-        print!("\x1b[0m"); //resets color
-        print!("\x1b[H"); //moves back the cursor to home
-    }
+    return final_frame;
 }
 
-pub fn printBraileDithered(img: DynamicImage, size: u32, what: bool) {
+pub fn printBraileDithered(img: DynamicImage, size: u32, what: bool) -> String {
     let imgPixels = img.into_rgb8();
     let dimension = size;
     let (width, height) = imgPixels.dimensions();
     let stepx: f32 = width as f32 / dimension as f32;
     let stepy: f32 = stepx;
     let intensity = 127.5;
+    let mut final_frame = String::new();
     let mut luma_matrix: Vec<Vec<f32>> = Vec::new();
     for y in (0..to_closest_even((height as f32 / stepy) as u32)) {
         luma_matrix.push(Vec::new());
@@ -99,7 +116,7 @@ pub fn printBraileDithered(img: DynamicImage, size: u32, what: bool) {
         }
     }
     //printChunk is adjusted to work with the dithering algorithm
-    fn printChunk(luma_matrix: &Vec<Vec<f32>>, x: u32, y: u32) {
+    fn printChunk(luma_matrix: &Vec<Vec<f32>>, x: u32, y: u32, what: bool) -> String {
         let braille_dot_matrix = [[1, 4], [2, 5], [3, 6], [7, 8]];
         let mut enabled_dots: Vec<u8> = Vec::new();
         for a in 0..=3 {
@@ -110,18 +127,26 @@ pub fn printBraileDithered(img: DynamicImage, size: u32, what: bool) {
                 }
             }
         }
-        print!("{}", braille(&enabled_dots));
+        if !what {
+            print!("{}", braille(&enabled_dots));
+        }
+        return format!("{}", braille(&enabled_dots));
     }
 
     //braille encoding
     for y in (0..luma_matrix.len()).step_by(4) {
         for x in (0..luma_matrix[y].len()).step_by(2) {
-            printChunk(&luma_matrix, x as u32, y as u32);
+            write!(
+                final_frame,
+                "{}",
+                printChunk(&luma_matrix, x as u32, y as u32, what)
+            )
+            .unwrap();
         }
-        print!("\r\n");
+        if !what {
+            print!("\r\n");
+        }
+        write!(final_frame, "\r\n").unwrap();
     }
-    if what {
-        print!("\x1b[0m");
-        print!("\x1b[H");
-    }
+    return final_frame;
 }

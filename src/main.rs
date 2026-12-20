@@ -6,6 +6,7 @@ use crossterm::{
 use image::AnimationDecoder;
 use image::DynamicImage;
 use image::codecs::gif::GifDecoder;
+use std::fmt::Write as _;
 use std::fs::File;
 use std::io::BufReader;
 use std::io::{self, Write};
@@ -36,7 +37,7 @@ struct Args {
     size: Option<u32>,
 }
 
-fn printImage(img: DynamicImage, size: u32, what: bool, pallete: &str) {
+fn printImage(img: DynamicImage, size: u32, what: bool, pallete: &str) -> String {
     let imgPixels = img.into_rgb8();
     let palette_chars: Vec<char> = pallete.chars().collect();
     let dimension = size;
@@ -45,24 +46,31 @@ fn printImage(img: DynamicImage, size: u32, what: bool, pallete: &str) {
     let (width, height) = imgPixels.dimensions();
     let stepx: f32 = width as f32 / dimension as f32;
     let stepy: f32 = stepx * 2.0;
-
+    let mut final_string = String::new();
     for y in 0..(height as f32 / stepy) as u32 {
         for x in 0..(width as f32 / stepx) as u32 {
             let px = imgPixels.get_pixel((x as f32 * (stepx)) as u32, (y as f32 * stepy) as u32);
             let [r, g, b] = px.0;
             let luma = (r as f32 * 0.299) + (g as f32 * 0.587) + (b as f32 * 0.114);
-            print!(
+            if !what {
+                print!(
+                    "\x1b[38;2;{r};{g};{b}m{}",
+                    palette_chars[((luma / 255.0) * (palleteSize - 1) as f32) as usize]
+                );
+            }
+            write!(
+                final_string,
                 "\x1b[38;2;{r};{g};{b}m{}",
                 palette_chars[((luma / 255.0) * (palleteSize - 1) as f32) as usize]
-            );
+            )
+            .unwrap();
         }
-        print!("\r\n");
+        if !what {
+            print!("\r\n");
+        }
+        write!(final_string, "\r\n").unwrap();
     }
-    if what {
-        print!("\x1b[0m");
-        // print!("\x1b[{}F", ((height as f32/stepy) as u32));
-        print!("\x1b[H");
-    }
+    return final_string;
 }
 
 fn main() -> std::io::Result<()> {
@@ -96,21 +104,41 @@ fn main() -> std::io::Result<()> {
         } else {
             printImage(img, magnitude, false, &pallete);
         }
+        // print!(
+        //     "{}\n{}",
+        //     printBraile(img.clone(), magnitude, true),
+        //     printBraileDithered(img, magnitude, true)
+        // );
     } else
     //gif mode
     {
+        let mut gif_frames: Vec<String> = Vec::new();
         print!("\x1b[?1049h");
+        print!("\x1b[?25l");
         let gif = File::open(source).expect("failed to open gif file.");
         let reader = BufReader::new(gif);
         let decoder = GifDecoder::new(reader).expect("gif file error");
-        let mut loadedFrames: Vec<DynamicImage> = Vec::new();
         let mut delayms: Vec<u64> = Vec::new();
-        print!("\x1b[?25l");
         io::stdout().flush().expect("stdout failed idk");
-        for (_i, frame) in decoder.into_frames().enumerate() {
-            let frame = frame.expect("frame error");
-            let (num, den) = frame.delay().numer_denom_ms();
+        let decoder_frames = decoder
+            .into_frames()
+            .collect_frames()
+            .expect("failed to decode gif, idk");
 
+        let gif_frame_amount = decoder_frames.len();
+        let mut ring_counter = 1;
+
+        for (i, frame) in decoder_frames.into_iter().enumerate() {
+            ring_counter = (ring_counter + 1) % 10;
+            if ring_counter == 9 {
+                print!(
+                    "{}",
+                    ((((i as f32) + 1.0) / (gif_frame_amount as f32 + 1.0)) * 100.0) as u32
+                );
+                print!("\x1B[H");
+                io::stdout().flush().unwrap();
+            }
+            let (num, den) = frame.delay().numer_denom_ms();
             let ms = if den == 0 {
                 10
             } else {
@@ -118,8 +146,18 @@ fn main() -> std::io::Result<()> {
             };
 
             delayms.push(ms);
+
             let img = DynamicImage::ImageRgba8(frame.into_buffer());
-            loadedFrames.push(img);
+
+            let frame_string: String = if pallete == "braille" {
+                printBraile(img, magnitude, true)
+            } else if pallete == "dithered_braille" {
+                printBraileDithered(img, magnitude, true)
+            } else {
+                printImage(img, magnitude, true, &pallete)
+            };
+
+            gif_frames.push(frame_string);
         }
 
         enable_raw_mode()?;
@@ -135,15 +173,10 @@ fn main() -> std::io::Result<()> {
                 }
             }
 
-            if pallete == "braille" {
-                printBraile(loadedFrames[i].clone(), magnitude, true);
-            } else if pallete == "dithered_braille" {
-                printBraileDithered(loadedFrames[i].clone(), magnitude, true);
-            } else {
-                printImage(loadedFrames[i].clone(), magnitude, true, &pallete);
-            }
-
-            i = (i + 1) % loadedFrames.len();
+            print!("{}", gif_frames[i]);
+            print!("\x1b[0m");
+            print!("\x1b[H");
+            i = (i + 1) % gif_frames.len();
         }
     }
     print!("\x1b[?1049l");
