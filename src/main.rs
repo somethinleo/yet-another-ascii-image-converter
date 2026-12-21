@@ -1,4 +1,4 @@
-use clap::Parser;
+use clap::{ArgAction, Parser};
 use crossterm::{
     event::{self, Event, KeyCode},
     terminal::{disable_raw_mode, enable_raw_mode},
@@ -6,7 +6,6 @@ use crossterm::{
 use image::AnimationDecoder;
 use image::DynamicImage;
 use image::codecs::gif::GifDecoder;
-use std::fmt::Write as _;
 use std::fs::File;
 use std::io::BufReader;
 use std::io::{self, Write};
@@ -25,7 +24,7 @@ struct Args {
     input: String,
 
     ///When you want animated gifs. Press Q to get out.
-    #[arg(long = "gif", short = 'g')]
+    #[arg(long = "gif")]
     gifting: bool,
 
     ///Change symbols used in the output.
@@ -35,6 +34,10 @@ struct Args {
     ///Output size of image. Defaults to 50
     #[arg(long = "size", short = 's')]
     size: Option<u32>,
+
+    ///Disables coloring ascii characters
+    #[arg(long = "no-color", action = ArgAction::SetFalse)]
+    with_color: bool,
 }
 
 fn main() -> std::io::Result<()> {
@@ -45,6 +48,7 @@ fn main() -> std::io::Result<()> {
     let idksize = args.size;
     let what_pallete = args.preset;
     let magnitude = idksize.unwrap_or(50);
+    let color = args.with_color;
     let pallete = match what_pallete.as_str() {
         "block" => String::from("░▒▓█"),
         "standard" => String::from(".:=+*#%@"),
@@ -53,12 +57,6 @@ fn main() -> std::io::Result<()> {
         _ => String::from("░▒▓█"),
     };
 
-    //this here is a debug comment because testing the damn thing with clap enabled is hell.
-    // let mode = false;
-    // let source = "/home/leo/Pictures/tetorun.gif";
-    // let magnitude = 50;
-    // let pallete = String::from("░▒▓█");
-
     if !mode {
         let img = image::open(source).expect("this image failed to open.");
         if pallete == "braille" {
@@ -66,24 +64,22 @@ fn main() -> std::io::Result<()> {
         } else if pallete == "dithered_braille" {
             printBraileDithered(img, magnitude, false);
         } else {
-            printImage(img, magnitude, false, &pallete);
+            printImage(img, magnitude, false, &pallete, color);
         }
-        // print!(
-        //     "{}\n{}",
-        //     printBraile(img.clone(), magnitude, true),
-        //     printBraileDithered(img, magnitude, true)
-        // );
-    } else
+    }
     //gif mode
-    {
-        let mut gif_frames: Vec<String> = Vec::new();
+    else {
         print!("\x1b[?1049h");
         print!("\x1b[?25l");
+        io::stdout().flush().expect("stdout failed idk");
+
+        let mut gif_frames: Vec<String> = Vec::new();
         let gif = File::open(source).expect("failed to open gif file.");
+
         let reader = BufReader::new(gif);
         let decoder = GifDecoder::new(reader).expect("gif file error");
+
         let mut delayms: Vec<u64> = Vec::new();
-        io::stdout().flush().expect("stdout failed idk");
         let decoder_frames = decoder
             .into_frames()
             .collect_frames()
@@ -92,6 +88,7 @@ fn main() -> std::io::Result<()> {
         let gif_frame_amount = decoder_frames.len();
         let mut ring_counter = 1;
 
+        //cache frames
         for (i, frame) in decoder_frames.into_iter().enumerate() {
             ring_counter = (ring_counter + 1) % 10;
             if ring_counter == 9 {
@@ -102,7 +99,9 @@ fn main() -> std::io::Result<()> {
                 print!("\x1B[H");
                 io::stdout().flush().unwrap();
             }
+
             let (num, den) = frame.delay().numer_denom_ms();
+
             let ms = if den == 0 {
                 10
             } else {
@@ -118,7 +117,7 @@ fn main() -> std::io::Result<()> {
             } else if pallete == "dithered_braille" {
                 printBraileDithered(img, magnitude, true)
             } else {
-                printImage(img, magnitude, true, &pallete)
+                printImage(img, magnitude, true, &pallete, color)
             };
 
             gif_frames.push(frame_string);
@@ -126,6 +125,9 @@ fn main() -> std::io::Result<()> {
 
         enable_raw_mode()?;
         let mut i = 0;
+
+        //write cached frames
+        //to-do: replace delay timer with dynamic timers so that there wont be timer drift
         loop {
             let delay = Duration::from_millis(delayms[i]);
             if event::poll(delay)? {
@@ -143,11 +145,14 @@ fn main() -> std::io::Result<()> {
             i = (i + 1) % gif_frames.len();
         }
     }
+
     print!("\x1b[?1049l");
     print!("\x1b[?25h");
     print!("\x1b[0m");
+
     if mode {
         disable_raw_mode()?;
     }
+
     Ok(())
 }
