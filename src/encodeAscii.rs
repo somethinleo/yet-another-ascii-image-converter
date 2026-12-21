@@ -22,6 +22,42 @@ fn to_closest_even(number: u32) -> u32 {
     return number - (number % 4);
 }
 
+pub fn printImage(img: DynamicImage, size: u32, what: bool, pallete: &str) -> String {
+    let imgPixels = img.into_rgb8();
+    let palette_chars: Vec<char> = pallete.chars().collect();
+    let dimension = size;
+
+    let palleteSize = pallete.chars().count();
+    let (width, height) = imgPixels.dimensions();
+    let stepx: f32 = width as f32 / dimension as f32;
+    let stepy: f32 = stepx * 2.0;
+    let mut final_string = String::new();
+    for y in 0..(height as f32 / stepy) as u32 {
+        for x in 0..(width as f32 / stepx) as u32 {
+            let px = imgPixels.get_pixel((x as f32 * (stepx)) as u32, (y as f32 * stepy) as u32);
+            let [r, g, b] = px.0;
+            let luma = (r as f32 * 0.299) + (g as f32 * 0.587) + (b as f32 * 0.114);
+            if !what {
+                print!(
+                    "\x1b[38;2;{r};{g};{b}m{}",
+                    palette_chars[((luma / 255.0) * (palleteSize - 1) as f32) as usize]
+                );
+            }
+            write!(
+                final_string,
+                "\x1b[38;2;{r};{g};{b}m{}",
+                palette_chars[((luma / 255.0) * (palleteSize - 1) as f32) as usize]
+            )
+            .unwrap();
+        }
+        if !what {
+            print!("\r\n");
+        }
+        write!(final_string, "\r\n").unwrap();
+    }
+    return final_string;
+}
+
 pub fn printBraile(img: DynamicImage, size: u32, what: bool) -> String {
     //if what is enabled, gif mode is on.
     let imgPixels = img.into_rgb8();
